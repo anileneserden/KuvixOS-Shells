@@ -1,0 +1,20 @@
+# Build artifacts & compiled shell binaries
+**/build/
+*.o
+*.obj
+*.a
+*.so
+*.elf
+*.bin
+*.iso
+*.img
+ksh/ksh
+
+# Editor, OS & temporary files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
