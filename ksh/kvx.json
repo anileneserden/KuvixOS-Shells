@@ -1,0 +1,12 @@
+{
+    "name": "ksh",
+    "output_file": "ksh",
+    "type": "shell",
+    "sub_type": "user",
+    "version": "1.0.0",
+    "author": "Anıl Enes Erden",
+    "arch": "x86_64",
+    "abi_version": 1,
+    "compiler_flags": "-O2 -Wall -Wextra -m64 -ffreestanding -fno-pic -fno-pie -mno-red-zone -fno-stack-protector -I$HOME/.kuvix/sdk/include",
+    "linker_flags": "-m elf_x86_64 -N -e _start -T linker.ld"
+}
