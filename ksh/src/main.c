@@ -1,6 +1,7 @@
 #include "shell_api.h"
 
 #define KSH_LINE_MAX 256
+#define KSH_ARGV_MAX 16
 
 static int str_eq(const char* a, const char* b) {
     if (!a || !b) return 0;
@@ -11,14 +12,45 @@ static int str_eq(const char* a, const char* b) {
     return *a == *b;
 }
 
-static int str_starts_with(const char* s, const char* prefix) {
-    if (!s || !prefix) return 0;
-    while (*prefix) {
-        if (*s != *prefix) return 0;
-        s++;
-        prefix++;
+static int split_argv(char* line, char** argv, int max_argc) {
+    int argc = 0;
+    char* p = line;
+
+    while (*p && argc < (max_argc - 1)) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '\0') break;
+
+        argv[argc++] = p;
+
+        while (*p && *p != ' ' && *p != '\t') p++;
+        if (*p) {
+            *p = '\0';
+            p++;
+        }
     }
-    return 1;
+    argv[argc] = 0;
+    return argc;
+}
+
+static void spawn_joined(shell_api_t* api, int argc, char** argv) {
+    char buf[KSH_LINE_MAX];
+    int pos = 0;
+
+    for (int i = 0; i < argc && pos < (KSH_LINE_MAX - 1); i++) {
+        if (i > 0) {
+            buf[pos++] = ' ';
+        }
+        const char* s = argv[i];
+        if (!s) continue;
+        while (*s && pos < (KSH_LINE_MAX - 1)) {
+            buf[pos++] = *s++;
+        }
+    }
+    buf[pos] = '\0';
+
+    if (api && api->spawn) {
+        api->spawn(buf);
+    }
 }
 
 static void print_prompt(const shell_api_t* api) {
@@ -47,26 +79,28 @@ static void exec_line(shell_api_t* api, char* line) {
     while (*line == ' ' || *line == '\t') line++;
     if (*line == '\0') return;
 
-    if (str_eq(line, "help")) {
-        api->write("Komutlar: help, clear, echo <metin>, pwd, whoami, exit\n");
-    } else if (str_eq(line, "clear")) {
-        if (api->clear) api->clear();
-    } else if (str_eq(line, "pwd")) {
-        api->write((api->cwd && api->cwd[0]) ? api->cwd : "/home/anil");
-        api->write("\n");
-    } else if (str_eq(line, "whoami")) {
-        api->write((api->user && api->user[0]) ? api->user : "anil");
-        api->write("\n");
-    } else if (str_starts_with(line, "echo ")) {
-        api->write(line + 5);
-        api->write("\n");
-    } else if (str_eq(line, "exit")) {
-        if (api->exit_shell) api->exit_shell(0);
-    } else {
-        api->write("ksh: komut bulunamadi: ");
-        api->write(line);
-        api->write("\n");
+    char* argv[KSH_ARGV_MAX];
+    int argc = split_argv(line, argv, KSH_ARGV_MAX);
+    if (argc <= 0) return;
+
+    if (api->exec_cmd) {
+        if (api->flush) api->flush();
+        int rc = api->exec_cmd(argc, argv);
+        if (rc == 0) {
+            return;
+        }
     }
+
+    if (api->spawn) {
+        if (api->flush) api->flush();
+        spawn_joined(api, argc, argv);
+        return;
+    }
+
+    api->write("ksh: komut bulunamadi: ");
+    api->write(argv[0]);
+    api->write("\n");
+    if (api->flush) api->flush();
 }
 
 void shell_main(shell_api_t* api) {
@@ -88,10 +122,16 @@ void shell_main(shell_api_t* api) {
             if (ch == '\n' || ch == '\r') {
                 line[len] = '\0';
                 api->write("\n");
+
                 if (str_eq(line, "exit")) {
                     running = 0;
+                    if (api->exit_shell) {
+                        api->exit_shell(0);
+                    }
+                } else {
+                    exec_line(api, line);
                 }
-                exec_line(api, line);
+
                 len = 0;
                 if (running) {
                     print_prompt(api);
